@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>登入｜「政」在轉型中 後台</title>
+<style>
+:root{--paper:#fafaf9;--ink:#161618;--mute:#626265;--rule:#cfcfd2;--sheen:linear-gradient(100deg,#d9dadd 0%,#b3b6ba 38%,#eceef0 55%,#a9acb1 100%)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--paper);color:var(--ink);font-family:"Noto Sans TC",system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;display:grid;place-items:center;padding:24px}
+.box{width:100%;max-width:360px}
+.no{font-family:ui-monospace,Menlo,monospace;font-size:12px;letter-spacing:.08em;color:var(--mute)}
+h1{font-family:"Noto Serif TC",serif;font-size:26px;margin:8px 0 4px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 22px}
+.line{height:2px;background:var(--sheen);margin-bottom:22px}
+label{display:block;font-size:14px;margin:14px 0 6px}
+input{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid var(--rule);border-radius:6px;background:#fff;color:var(--ink)}
+input:focus{outline:2px solid var(--ink);outline-offset:1px}
+button{margin-top:22px;width:100%;font:inherit;font-size:16px;font-weight:700;padding:12px;border:0;border-radius:6px;background:var(--ink);color:#fff;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
+.msg{min-height:1.5em;margin-top:14px;font-size:14px;color:var(--mute)}
+.msg.err{color:var(--ink);font-weight:700}
+</style>
+</head>
+<body>
+<form class="box" id="f" autocomplete="on">
+<div class="no">NCCU–TJ ／ ADMIN</div>
+<h1>「政」在轉型中 後台</h1>
+<p class="sub">請輸入帳號與密碼</p>
+<div class="line"></div>
+<label for="u">帳號</label>
+<input id="u" name="username" autocomplete="username" required>
+<label for="p">密碼</label>
+<input id="p" name="password" type="password" autocomplete="current-password" required>
+<button id="b" type="submit">登入</button>
+<p class="msg" id="m" role="status"></p>
+</form>
+<script>
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const f=document.getElementById('f'),m=document.getElementById('m'),btn=document.getElementById('b');
+let vault=null;
+fetch('vault.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(v=>{
+ if(v&&v.ct)vault=v;else{m.textContent='後台還沒設定帳號密碼。';btn.disabled=true}
+}).catch(()=>{m.textContent='讀取失敗，請重新整理。'});
+f.addEventListener('submit',async e=>{
+ e.preventDefault();if(!vault)return;
+ if(!crypto.subtle){m.textContent='這個瀏覽器不支援加密，請換瀏覽器。';return}
+ btn.disabled=true;m.className='msg';m.textContent='驗證中…';
+ try{
+  const enc=new TextEncoder();
+  const base=await crypto.subtle.importKey('raw',enc.encode(document.getElementById('u').value.trim()+'\u0000'+document.getElementById('p').value),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:b64(vault.salt),iterations:vault.iter},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(vault.iv)},key,b64(vault.ct));
+  const html=new TextDecoder().decode(plain);
+  document.open();document.write(html);document.close();
+ }catch(err){
+  m.className='msg err';m.textContent='帳號或密碼不對。';btn.disabled=false;
+ }
+});
+</script>
+</body>
+</html>
